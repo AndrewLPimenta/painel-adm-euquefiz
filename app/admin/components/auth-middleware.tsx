@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
-import { Loading } from "@/components/loading";
+import { Loading } from "../components/loading";
 
 interface AuthMiddlewareProps {
   children: React.ReactNode;
@@ -33,8 +33,8 @@ export function AuthMiddleware({
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-950">
-        <Loading />
+      <div className="min-h-screen flex items-center justify-center bg-background-950">
+       <Loading message="Carregando..." />
       </div>
     );
   }

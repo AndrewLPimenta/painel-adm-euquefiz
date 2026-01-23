@@ -75,7 +75,7 @@ const fetchCategories = async () => {
     }
   };
 
-  if (loading) return <Loading />;
+  if (loading) return <Loading message="Carregando categorias..." />;
 
   const columns = [
     { key: "nome", label: "Nome", render: (v: string) => v || "-" },
@@ -131,7 +131,7 @@ function CategoryModal({ isOpen, category, onClose, onSave }: any) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/50">
       <div className="bg-background rounded-lg shadow-lg w-full max-w-md p-6">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-semibold">{category ? "Editar Categoria" : "Nova Categoria"}</h2>

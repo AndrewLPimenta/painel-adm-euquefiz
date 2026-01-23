@@ -30,8 +30,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <Loading />
-        <span className="ml-3 text-gray-600">Verificando autenticação...</span>
+        <Loading message="Carregando Dados..." />
       </div>
     );
   }
@@ -41,8 +40,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
-          <Loading />
-          <p className="mt-4 text-gray-600">Redirecionando para login...</p>
+          <Loading message="Carregando Login..." />
         </div>
       </div>
     );

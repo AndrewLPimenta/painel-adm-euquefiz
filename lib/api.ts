@@ -1,12 +1,10 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://192.168.15.8:3001/api"
-
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://192.168.1.102:3001/api"
 
 function getToken() {
   if (typeof window === "undefined") return null
   return localStorage.getItem("token") || sessionStorage.getItem("token")
 }
 
-// 🌐 Fetch wrapper com melhor tratamento de erro
 async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const token = getToken()
 

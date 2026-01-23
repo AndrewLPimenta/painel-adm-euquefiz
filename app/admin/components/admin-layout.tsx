@@ -144,7 +144,7 @@
             
 //             <div className="flex items-center gap-3">
 //               <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center">
-//                 <span className="text-white font-bold text-sm">EQ</span>
+//                 <span className="text font-bold text-sm">EQ</span>
 //               </div>
 //               <div className="hidden md:block">
 //                 <p className="font-bold text-sm leading-none">euquefiz</p>
@@ -272,7 +272,7 @@
 //           <SidebarHeader className="hidden md:flex px-6 py-4">
 //             <div className="flex items-center gap-3">
 //               <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center">
-//                 <span className="text-white font-bold text-sm">EQ</span>
+//                 <span className="text font-bold text-sm">EQ</span>
 //               </div>
 //               <div>
 //                 <p className="font-bold text-sm">euquefiz</p>
@@ -308,7 +308,7 @@
 //         {/* Overlay para mobile */}
 //         {sidebarOpen && (
 //           <div 
-//             className="fixed inset-0 z-20 bg-black/50 md:hidden"
+//             className="fixed inset-0 z-20 bg-background/50 md:hidden"
 //             onClick={() => setSidebarOpen(false)}
 //           />
 //         )}

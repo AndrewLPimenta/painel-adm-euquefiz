@@ -1,5 +1,5 @@
 // lib/api-coupons.ts - API ESPECÍFICA PARA CUPONS (CORRIGIDA)
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://192.168.15.8:3001/api"
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://192.168.1.102:3001/api"
 
 /* =======================
    TOKEN HELPER
@@ -54,9 +54,6 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   }
 }
 
-/* =======================
-   TIPOS
-======================= */
 export type DiscountType = 'percentage' | 'fixed'
 
 export interface CouponUsage {
@@ -410,7 +407,7 @@ export const getCouponStatus = (coupon: Coupon): {
     return { 
       label: "Expirado", 
       variant: "secondary",
-      color: "bg-gray-100 text-gray-800"
+      color: "bg-background-100 text-800"
     }
   }
   

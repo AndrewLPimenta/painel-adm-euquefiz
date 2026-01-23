@@ -1,122 +1,86 @@
-// lib/api-orders.ts - API OTIMIZADA PARA ADMIN
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://192.168.15.8:3001/api"
+// lib/api-orders.ts - VERSÃO COMPLETA
+/* ======================================================
+   CONFIG
+====================================================== */
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api"
 
-
-/* =======================
-   TOKEN HELPER
-======================= */
 function getToken() {
   if (typeof window === "undefined") return null
   return localStorage.getItem("token") || sessionStorage.getItem("token")
 }
 
-/* =======================
-   FETCH WRAPPER MELHORADO
-======================= */
 async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const token = getToken()
-  
-  if (!token) {
-    console.warn("⚠️ [Orders API] Nenhum token encontrado!")
-    throw new Error("Usuário não autenticado")
+
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+    ...options,
+  })
+
+  if (!response.ok) {
+    let message = `Erro ${response.status}`
+    try {
+      const data = await response.json()
+      message = data.message || data.error || message
+    } catch {}
+    throw new Error(message)
   }
-  
-  const headers = {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${token}`,
-    ...options.headers,
-  }
 
-  try {
-    console.log(`🌐 [Orders API] ${options.method || 'GET'} ${endpoint}`)
-    
-    const response = await fetch(`${API_URL}${endpoint}`, {
-      headers,
-      credentials: 'include', // Importante para CORS
-      ...options,
-    })
-
-    console.log(`📊 [Orders API] Status: ${response.status} ${response.statusText}`)
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      let errorData
-      
-      try {
-        errorData = JSON.parse(errorText)
-      } catch {
-        errorData = { error: errorText }
-      }
-      
-      console.error("❌ [Orders API] Erro:", {
-        endpoint,
-        status: response.status,
-        error: errorData.error || errorData.message || 'Erro desconhecido'
-      })
-      
-      throw new Error(errorData.error || errorData.message || `Erro ${response.status}`)
-    }
-
-    const data = await response.json()
-    console.log(`✅ [Orders API] Sucesso:`, data.success ? "✅" : "❌")
-    return data
-    
-  } catch (error: any) {
-    console.error("❌ [Orders API] Erro de fetch:", error.message)
-    
-    // Se for erro de autenticação, limpa token
-    if (error.message.includes('401') || error.message.includes('Token') || error.message.includes('autenticado')) {
-      localStorage.removeItem("token")
-      sessionStorage.removeItem("token")
-      console.warn("🔒 Token inválido, removido do storage")
-    }
-    
-    throw error
-  }
+  return response.json()
 }
 
-/* =======================
+/* ======================================================
    TIPOS
-======================= */
+====================================================== */
+export type OrderStatus =
+  | "pendente"
+  | "pago"
+  | "processando"
+  | "enviado"
+  | "entregue"
+  | "cancelado"
 
-export type OrderStatus = 
-  | 'pendente'
-  | 'pago'
-  | 'processando'
-  | 'enviado'
-  | 'entregue'
-  | 'cancelado'
+export interface EnderecoEntrega {
+  nome?: string
+  cep: string
+  rua: string
+  numero: string
+  complemento?: string
+  bairro: string
+  cidade: string
+  estado: string
+}
 
 export interface OrderCliente {
   id: string
   nome: string
   email: string
-  telefone?: string
   whatsapp?: string
+  telefone?: string
 }
 
 export interface OrderItem {
   id: string
   quantidade: number
-  preco_unitario: number
+  preco: number
+  preco_unitario?: number
   produto_id: string
   subtotal?: number
   produto?: {
     id: string
     nome: string
     preco: number
-    imagem_url?: string
+    slug?: string
+    produto_midias?: Array<{
+      url: string
+      tipo: string
+    }>
   }
-}
-
-export interface EnderecoEntrega {
-  logradouro: string
-  numero: string
-  complemento?: string
-  bairro: string
-  cidade: string
-  estado: string
-  cep: string
 }
 
 export interface Order {
@@ -128,495 +92,412 @@ export interface Order {
   frete: number
   desconto: number
   metodo_pagamento?: string
-  endereco_entrega?: string | EnderecoEntrega
+  endereco_entrega?: string | EnderecoEntrega | null
+  endereco_entrega_cliente?: EnderecoEntrega | null
   observacoes?: string
   created_at: string
   updated_at: string
   data_entrega?: string
   pagamento_id?: string
-  
-  // Relacionamentos
+  payment_id?: string
+  payment_status?: string
+  mercado_pago_preference_id?: string
+  payment_method_details?: any
   cliente?: OrderCliente
   itens?: OrderItem[]
-  items?: OrderItem[]
-  pedido_itens?: any[]
+  pedido_itens?: OrderItem[]
+  order_status_history?: Array<{
+    status: OrderStatus
+    changed_by: string
+    notas?: string
+    created_at: string
+  }>
 }
 
-export interface OrdersResponse {
-  success: boolean
-  data?: Order[]
-  orders?: Order[]
-  error?: string
-  message?: string
-}
-
-export interface OrderResponse {
-  success: boolean
-  data?: Order
-  order?: Order
-  error?: string
-  message?: string
-}
-
-/* =======================
-   API DE PEDIDOS - FOCO ADMIN
-======================= */
-export const ordersAPI = {
-  // 📋 LISTAR TODOS OS PEDIDOS (ADMIN)
-  getAll: async (params?: {
-    status?: OrderStatus | 'all'
-    page?: number
-    limit?: number
-    sort?: 'newest' | 'oldest'
-  }): Promise<Order[]> => {
-    try {
-      const query = new URLSearchParams()
-      
-      if (params?.status && params.status !== 'all') {
-        query.append('status', params.status)
-      }
-      
-      if (params?.sort) {
-        query.append('sort', params.sort === 'newest' ? 'desc' : 'asc')
-      }
-      
-      const queryString = query.toString()
-      const endpoint = queryString ? `/orders?${queryString}` : '/orders'
-      
-      console.log("👑 [Admin] Buscando todos os pedidos:", endpoint)
-      
-      const response = await fetchAPI(endpoint) as OrdersResponse
-      
-      // Verifica se a resposta foi bem-sucedida
-      if (!response.success) {
-        console.warn("⚠️ API retornou success: false", response.error)
-        throw new Error(response.error || "Erro ao buscar pedidos")
-      }
-      
-      // Extrai os dados no formato correto
-      const orders = response.data || response.orders || []
-      
-      console.log(`✅ ${orders.length} pedidos carregados`)
-      return orders.map(transformOrderData)
-      
-    } catch (error: any) {
-      console.error("❌ Erro em ordersAPI.getAll:", error.message)
-      
-      // Se for erro 403 (não é admin), retorna array vazio
-      if (error.message.includes('403') || error.message.includes('admin') || error.message.includes('Acesso negado')) {
-        console.warn("⚠️ Usuário não tem permissão de admin")
-        return []
-      }
-      
-      // Se for erro 401 (não autenticado), relança o erro
-      if (error.message.includes('401') || error.message.includes('autenticado')) {
-        throw error
-      }
-      
-      // Para outros erros, retorna array vazio
-      return []
-    }
-  },
-
-  // 👀 BUSCAR PEDIDO ESPECÍFICO (ADMIN)
-  getById: async (id: string): Promise<Order> => {
-    try {
-      const response = await fetchAPI(`/orders/${id}`) as OrderResponse
-      
-      if (!response.success) {
-        throw new Error(response.error || "Pedido não encontrado")
-      }
-      
-      const orderData = response.data || response.order
-      
-      if (!orderData) {
-        throw new Error("Pedido não encontrado")
-      }
-      
-      return transformOrderData(orderData)
-      
-    } catch (error: any) {
-      console.error(`❌ Erro ao buscar pedido ${id}:`, error.message)
-      throw error
-    }
-  },
-
-  // 📊 PEDIDOS POR STATUS (ADMIN)
-  getByStatus: async (status: OrderStatus): Promise<Order[]> => {
-    try {
-      const response = await fetchAPI(`/orders/status/${status}`) as OrdersResponse
-      
-      if (!response.success) {
-        throw new Error(response.error || "Erro ao buscar pedidos por status")
-      }
-      
-      const orders = response.data || response.orders || []
-      return orders.map(transformOrderData)
-      
-    } catch (error: any) {
-      console.error(`❌ Erro ao buscar pedidos status ${status}:`, error.message)
-      
-      // Se não for admin, retorna array vazio
-      if (error.message.includes('403') || error.message.includes('admin')) {
-        console.warn(`⚠️ Não autorizado para status ${status}`)
-        return []
-      }
-      
-      throw error
-    }
-  },
-
-  // 🔄 ATUALIZAR STATUS DO PEDIDO (ADMIN)
-  updateStatus: async (id: string, status: OrderStatus): Promise<Order> => {
-    try {
-      const response = await fetchAPI(`/orders/${id}/status`, {
-        method: "PUT",
-        body: JSON.stringify({ status })
-      }) as OrderResponse
-      
-      if (!response.success) {
-        throw new Error(response.error || "Erro ao atualizar status")
-      }
-      
-      const orderData = response.data || response.order
-      
-      if (!orderData) {
-        throw new Error("Pedido não encontrado após atualização")
-      }
-      
-      return transformOrderData(orderData)
-      
-    } catch (error: any) {
-      console.error(`❌ Erro ao atualizar status do pedido ${id}:`, error.message)
-      throw error
-    }
-  },
-
-  // 🗑️ EXCLUIR PEDIDO (ADMIN)
-  delete: async (id: string): Promise<{ success: boolean; message: string }> => {
-    try {
-      const response = await fetchAPI(`/orders/${id}`, {
-        method: "DELETE"
-      })
-      
-      return {
-        success: response.success || false,
-        message: response.message || "Pedido excluído com sucesso"
-      }
-      
-    } catch (error: any) {
-      console.error(`❌ Erro ao excluir pedido ${id}:`, error.message)
-      throw error
-    }
-  },
-
-  // 📈 ESTATÍSTICAS (ADMIN)
-  getStats: async (): Promise<any> => {
-    try {
-      const response = await fetchAPI("/orders/stats")
-      
-      if (response.success && response.data) {
-        return response.data
-      }
-      
-      // Fallback: calcular manualmente se a rota não existir
-      const orders = await ordersAPI.getAll()
-      return calculateOrderStats(orders)
-      
-    } catch (error: any) {
-      console.error("❌ Erro ao buscar estatísticas:", error.message)
-      
-      // Se não for admin, retorna estatísticas vazias
-      if (error.message.includes('403') || error.message.includes('admin')) {
-        return {
-          total: 0,
-          totalValue: 0,
-          totalDiscount: 0,
-          byStatus: {},
-          pending: 0,
-          completed: 0,
-          average: 0
-        }
-      }
-      
-      // Para outros erros, também retorna vazio
-      return {
-        total: 0,
-        totalValue: 0,
-        totalDiscount: 0,
-        byStatus: {},
-        pending: 0,
-        completed: 0,
-        average: 0
-      }
-    }
-  },
-
-  // 🎫 VALIDAR CUPOM (para uso futuro)
-  validateCoupon: async (couponCode: string, cartTotal: number = 0): Promise<any> => {
-    try {
-      const response = await fetchAPI("/orders/validate-coupon", {
-        method: "POST",
-        body: JSON.stringify({ 
-          code: couponCode, 
-          cart_total: cartTotal 
-        })
-      })
-      
-      return response
-      
-    } catch (error: any) {
-      console.error("❌ Erro ao validar cupom:", error.message)
-      return {
-        success: false,
-        valid: false,
-        error: error.message
-      }
-    }
-  },
-
-  // 🔍 TESTAR CONEXÃO (para debug)
-  testConnection: async (): Promise<{
-    isAuthenticated: boolean
-    isAdmin: boolean
-    canAccessOrders: boolean
-    error?: string
-  }> => {
-    try {
-      const token = getToken()
-      
-      if (!token) {
-        return {
-          isAuthenticated: false,
-          isAdmin: false,
-          canAccessOrders: false,
-          error: "Nenhum token encontrado"
-        }
-      }
-      
-      // Tenta acessar uma rota admin
-      const orders = await ordersAPI.getAll()
-      
-      return {
-        isAuthenticated: true,
-        isAdmin: orders.length >= 0, // Se conseguiu retornar (mesmo vazio), é admin
-        canAccessOrders: true
-      }
-      
-    } catch (error: any) {
-      return {
-        isAuthenticated: false,
-        isAdmin: false,
-        canAccessOrders: false,
-        error: error.message
-      }
-    }
-  }
-}
-
-/* =======================
+/* ======================================================
    UTILITÁRIOS
-======================= */
-
-// Formatar moeda
-export const formatCurrency = (value: number): string => {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL'
+====================================================== */
+export const formatCurrency = (value: number) =>
+  new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
   }).format(value || 0)
+
+export const formatDate = (date: string, time = false) => {
+  if (!date) return "-"
+  const d = new Date(date)
+  return d.toLocaleDateString("pt-BR", time
+    ? { 
+        day: "2-digit", 
+        month: "2-digit", 
+        year: "numeric", 
+        hour: "2-digit", 
+        minute: "2-digit" 
+      }
+    : { day: "2-digit", month: "2-digit", year: "numeric" }
+  )
 }
 
-// Formatar data
-export const formatDate = (dateString: string, includeTime: boolean = false): string => {
-  if (!dateString) return '-'
-  
-  try {
-    const date = new Date(dateString)
-    
-    if (isNaN(date.getTime())) {
-      return dateString
-    }
-    
-    if (includeTime) {
-      return date.toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      })
-    }
-    
-    return date.toLocaleDateString('pt-BR')
-    
-  } catch {
-    return dateString
+export const getStatusText = (status: OrderStatus) =>
+  ({
+    pendente: "Pendente",
+    pago: "Pago",
+    processando: "Processando",
+    enviado: "Enviado",
+    entregue: "Entregue",
+    cancelado: "Cancelado",
+  }[status])
+
+export const getNextStatus = (currentStatus: OrderStatus): OrderStatus | null => {
+  const flow: Record<OrderStatus, OrderStatus | null> = {
+    pendente: "pago",
+    pago: "processando",
+    processando: "enviado",
+    enviado: "entregue",
+    entregue: null,
+    cancelado: null,
+  }
+  return flow[currentStatus]
+}
+
+export const getStatusBadgeVariant = (
+  status: OrderStatus | string
+): "default" | "destructive" | "outline" | "secondary" | "success" => {
+  const statusLower = status?.toLowerCase() || ""
+
+  switch (statusLower) {
+    case "pendente":
+      return "secondary"
+    case "pago":
+      return "default"
+    case "processando":
+      return "outline"
+    case "enviado":
+      return "default"
+    case "entregue":
+      return "success"
+    case "cancelado":
+      return "destructive"
+    default:
+      return "outline"
   }
 }
 
-// Variantes de badge para status
-export const getStatusBadgeVariant = (status: OrderStatus | string): 
-  "default" | "destructive" | "outline" | "secondary" | "success" => {
-  
-  const statusLower = status?.toLowerCase() || ''
-  
-  switch(statusLower) {
-    case 'pendente': return 'secondary'
-    case 'pago': return 'default'
-    case 'processando': return 'outline'
-    case 'enviado': return 'default'
-    case 'entregue': return 'success'
-    case 'cancelado': return 'destructive'
-    default: return 'outline'
-  }
-}
+export const parseEnderecoEntrega = (
+  endereco: string | EnderecoEntrega | null | undefined
+): EnderecoEntrega | null => {
+  if (!endereco) return null
 
-// Cor para status
-export const getStatusColor = (status: OrderStatus | string): string => {
-  const statusLower = status?.toLowerCase() || ''
-  
-  switch(statusLower) {
-    case 'pendente': return 'bg-yellow-100 text-yellow-800 border-yellow-200'
-    case 'pago': return 'bg-blue-100 text-blue-800 border-blue-200'
-    case 'processando': return 'bg-purple-100 text-purple-800 border-purple-200'
-    case 'enviado': return 'bg-indigo-100 text-indigo-800 border-indigo-200'
-    case 'entregue': return 'bg-green-100 text-green-800 border-green-200'
-    case 'cancelado': return 'bg-red-100 text-red-800 border-red-200'
-    default: return 'bg-gray-100 text-gray-800 border-gray-200'
+  // Se já é um objeto válido
+  if (typeof endereco === "object" && endereco !== null) {
+    return endereco
   }
-}
 
-// Texto para status
-export const getStatusText = (status: OrderStatus | string): string => {
-  const statusLower = status?.toLowerCase() || ''
-  
-  switch(statusLower) {
-    case 'pendente': return 'Pendente'
-    case 'pago': return 'Pago'
-    case 'processando': return 'Processando'
-    case 'enviado': return 'Enviado'
-    case 'entregue': return 'Entregue'
-    case 'cancelado': return 'Cancelado'
-    default: return status
-  }
-}
-
-// Calcular estatísticas
-export const calculateOrderStats = (orders: Order[]): {
-  total: number
-  totalValue: number
-  totalDiscount: number
-  byStatus: Record<string, number>
-  pending: number
-  completed: number
-  average: number
-} => {
-  const total = orders.length
-  const totalValue = orders.reduce((sum, order) => sum + (order.total || 0), 0)
-  const totalDiscount = orders.reduce((sum, order) => sum + (order.desconto || 0), 0)
-  
-  const byStatus = orders.reduce((acc, order) => {
-    const status = order.status || 'desconhecido'
-    acc[status] = (acc[status] || 0) + 1
-    return acc
-  }, {} as Record<string, number>)
-  
-  return {
-    total,
-    totalValue,
-    totalDiscount,
-    byStatus,
-    pending: orders.filter(o => o.status === 'pendente').length,
-    completed: orders.filter(o => o.status === 'entregue').length,
-    average: total > 0 ? totalValue / total : 0
-  }
-}
-
-// Transformar dados da API para formato padrão
-export const transformOrderData = (order: any): Order => {
-  // Normaliza endereço
-  let enderecoEntrega
-  if (typeof order.endereco_entrega === 'string') {
+  // Se é string, tentar parsear JSON
+  if (typeof endereco === "string") {
     try {
-      enderecoEntrega = JSON.parse(order.endereco_entrega)
+      return JSON.parse(endereco)
     } catch {
-      enderecoEntrega = order.endereco_entrega
+      // Se falhar, tratar como string simples
+      return {
+        rua: endereco,
+        numero: "",
+        bairro: "",
+        cidade: "",
+        estado: "",
+        cep: "",
+      }
     }
-  } else {
-    enderecoEntrega = order.endereco_entrega
   }
-  
-  // Normaliza itens
-  const items = order.itens || order.items || order.pedido_itens || []
-  const normalizedItems = items.map((item: any) => ({
-    id: item.id,
-    quantidade: item.quantidade || 1,
-    preco_unitario: parseFloat(item.preco || item.preco_unitario || 0),
-    produto_id: item.produto_id,
-    subtotal: parseFloat(item.subtotal || (item.quantidade * (item.preco || item.preco_unitario || 0))),
-    produto: item.produto || item.produtos || undefined
+
+  return null
+}
+
+export const normalizeOrder = (order: Order): Order => ({
+  ...order,
+  endereco_entrega_cliente: parseEnderecoEntrega(
+    order.endereco_entrega_cliente || order.endereco_entrega
+  ),
+  // Garantir que preco_unitário exista
+  itens: order.itens?.map(item => ({
+    ...item,
+    preco_unitario: item.preco_unitario || item.preco,
+    subtotal: item.subtotal || (item.quantidade * (item.preco_unitario || item.preco))
+  })),
+  pedido_itens: order.pedido_itens?.map(item => ({
+    ...item,
+    preco_unitario: item.preco_unitario || item.preco,
+    subtotal: item.subtotal || (item.quantidade * (item.preco_unitario || item.preco))
   }))
-  
-  return {
-    id: order.id,
-    user_id: order.user_id,
-    status: order.status,
-    total: parseFloat(order.total || 0),
-    subtotal: parseFloat(order.subtotal || 0),
-    frete: parseFloat(order.frete || 0),
-    desconto: parseFloat(order.desconto || 0),
-    metodo_pagamento: order.metodo_pagamento,
-    endereco_entrega: enderecoEntrega,
-    observacoes: order.observacoes,
-    created_at: order.created_at,
-    updated_at: order.updated_at,
-    data_entrega: order.data_entrega,
-    pagamento_id: order.pagamento_id,
-    cliente: order.cliente || order.clientes,
-    itens: normalizedItems,
-    items: normalizedItems // Mantém compatibilidade
+})
+
+const normalizeOrders = (orders: Order[] = []) =>
+  orders.map(normalizeOrder)
+
+/* ======================================================
+   API — CLIENTE
+====================================================== */
+export const ordersAPI = {
+  getMyOrders: async (): Promise<Order[]> => {
+    const res = await fetchAPI("/orders/my")
+    if (!res.success) return []
+    return normalizeOrders(res.data)
+  },
+
+  getMyOrderById: async (id: string): Promise<Order | null> => {
+    const res = await fetchAPI(`/orders/${id}`)
+    if (!res.success || !res.data) return null
+    return normalizeOrder(res.data)
+  },
+
+  createOrder: async (payload: {
+    itens: { produto_id: string; quantidade: number }[]
+    endereco_entrega_cliente: EnderecoEntrega
+    metodo_pagamento?: string
+    observacoes?: string
+    cupom_codigo?: string
+  }): Promise<Order> => {
+    const res = await fetchAPI("/orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
+
+    if (!res.success || !res.data) {
+      throw new Error("Erro ao criar pedido")
+    }
+
+    return normalizeOrder(res.data)
+  },
+
+  createMercadoPagoPayment: async (
+    orderId: string,
+    returnUrl?: string
+  ): Promise<{
+    preference_id: string
+    init_point: string
+    order_id: string
+    total: number
+  }> => {
+    const res = await fetchAPI(`/orders/${orderId}/create-payment`, {
+      method: "POST",
+      body: JSON.stringify({ return_url: returnUrl }),
+    })
+    return res.data
+  },
+
+  getPaymentStatus: async (orderId: string) => {
+    const res = await fetchAPI(`/orders/${orderId}/payment-status`)
+    return res.data
+  },
+
+  applyCouponToOrder: async (orderId: string, couponCode: string) => {
+    const res = await fetchAPI(`/orders/${orderId}/apply-coupon`, {
+      method: "POST",
+      body: JSON.stringify({ coupon_code: couponCode }),
+    })
+    return res.data
+  },
+
+  removeCouponFromOrder: async (orderId: string) => {
+    const res = await fetchAPI(`/orders/${orderId}/remove-coupon`, {
+      method: "DELETE",
+    })
+    return res.data
+  },
+
+  validateCoupon: async (couponCode: string, subtotal?: number) => {
+    const res = await fetchAPI("/orders/validate-coupon", {
+      method: "POST",
+      body: JSON.stringify({ coupon_code: couponCode, subtotal }),
+    })
+    return res.data
+  },
+}
+
+/* ======================================================
+   API — ADMIN
+====================================================== */
+export const ordersAdminAPI = {
+  // Busca todos os pedidos com filtros opcionais
+  getAll: async (filters?: {
+    status?: string
+    date_from?: string
+    date_to?: string
+    min_amount?: string
+    max_amount?: string
+    payment_method?: string
+    sort?: 'newest' | 'oldest' | 'highest' | 'lowest'
+    q?: string
+  }): Promise<Order[]> => {
+    const params = new URLSearchParams()
+    
+    if (filters?.status) params.append('status', filters.status)
+    if (filters?.date_from) params.append('date_from', filters.date_from)
+    if (filters?.date_to) params.append('date_to', filters.date_to)
+    if (filters?.min_amount) params.append('min_amount', filters.min_amount)
+    if (filters?.max_amount) params.append('max_amount', filters.max_amount)
+    if (filters?.payment_method) params.append('payment_method', filters.payment_method)
+    if (filters?.q) params.append('q', filters.q)
+    
+    const endpoint = filters?.q || filters?.date_from || filters?.min_amount 
+      ? `/orders/search?${params.toString()}`
+      : '/orders'
+    
+    const res = await fetchAPI(endpoint)
+    if (!res.success) return []
+    return normalizeOrders(res.data.orders || res.data)
+  },
+
+  getById: async (id: string): Promise<Order> => {
+    const res = await fetchAPI(`/orders/${id}`)
+    if (!res.success || !res.data) {
+      throw new Error("Pedido não encontrado")
+    }
+    return normalizeOrder(res.data)
+  },
+
+  updateStatus: async (id: string, status: OrderStatus): Promise<Order> => {
+    const res = await fetchAPI(`/orders/${id}/status`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    })
+
+    if (!res.success || !res.data) {
+      throw new Error("Erro ao atualizar status")
+    }
+
+    return normalizeOrder(res.data)
+  },
+
+  delete: async (id: string) => {
+    const res = await fetchAPI(`/orders/${id}`, { method: "DELETE" })
+    return res
+  },
+
+  getStats: async () => {
+    const res = await fetchAPI("/orders/stats")
+    return res.data
+  },
+
+  getAdvancedStats: async (period?: string) => {
+    const endpoint = period 
+      ? `/orders/advanced-stats?period=${period}`
+      : '/orders/advanced-stats'
+    
+    const res = await fetchAPI(endpoint)
+    return res.data
+  },
+
+  bulkUpdateStatus: async (orderIds: string[], newStatus: OrderStatus) => {
+    const res = await fetchAPI("/orders/bulk-update", {
+      method: "POST",
+      body: JSON.stringify({ 
+        order_ids: orderIds, 
+        status: newStatus,
+        notas: `Status atualizado em massa para ${getStatusText(newStatus)}`
+      }),
+    })
+    return res
+  },
+
+  exportOrders: async (params?: {
+    format: 'csv' | 'json'
+    status?: string
+    date_from?: string
+    date_to?: string
+  }) => {
+    const queryParams = new URLSearchParams(params as any).toString()
+    const endpoint = `/orders/export?${queryParams}`
+    
+    const token = getToken()
+    const response = await fetch(`${API_URL}${endpoint}`, {
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    })
+
+    if (!response.ok) {
+      throw new Error('Falha ao exportar pedidos')
+    }
+
+    return response
+  },
+
+  refundPayment: async (orderId: string, reason?: string) => {
+    const res = await fetchAPI(`/orders/${orderId}/refund`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    })
+    return res
+  },
+}
+
+/* ======================================================
+   FUNÇÕES AUXILIARES PARA UI
+====================================================== */
+export const getStatusColor = (status: OrderStatus): string => {
+  switch(status) {
+    case 'pendente': return 'bg-amber-100 text-amber-800'
+    case 'pago': return 'bg-blue-100 text-blue-800'
+    case 'processando': return 'bg-indigo-100 text-indigo-800'
+    case 'enviado': return 'bg-purple-100 text-purple-800'
+    case 'entregue': return 'bg-green-100 text-green-800'
+    case 'cancelado': return 'bg-red-100 text-red-800'
+    default: return 'bg-gray-100 text-gray-800'
   }
 }
 
-// Função auxiliar para debug
-export const debugOrdersAPI = async () => {
-  console.group("🔍 Debug Orders API")
-  
-  const token = getToken()
-  console.log("Token presente:", !!token)
-  
-  try {
-    // Teste de conexão
-    const test = await ordersAPI.testConnection()
-    console.log("Teste conexão:", test)
-    
-    // Buscar pedidos
-    const orders = await ordersAPI.getAll()
-    console.log(`Pedidos carregados: ${orders.length}`)
-    
-    // Estatísticas
-    const stats = await ordersAPI.getStats()
-    console.log("Estatísticas:", stats)
-    
-    console.groupEnd()
-    
-    return { test, orders, stats }
-    
-  } catch (error: any) {
-    console.error("Erro no debug:", error.message)
-    console.groupEnd()
-    throw error
+export const getStatusIcon = (status: OrderStatus) => {
+  const icons = {
+    pendente: '⏳',
+    pago: '💳',
+    processando: '🔄',
+    enviado: '🚚',
+    entregue: '📦',
+    cancelado: '❌'
   }
+  return icons[status] || '📋'
+}
+
+export const calculateOrderAge = (createdAt: string): string => {
+  const created = new Date(createdAt)
+  const now = new Date()
+  const diffMs = now.getTime() - created.getTime()
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
+  const diffMinutes = Math.floor(diffMs / (1000 * 60))
+
+  if (diffDays > 0) return `${diffDays} dia${diffDays > 1 ? 's' : ''}`
+  if (diffHours > 0) return `${diffHours} hora${diffHours > 1 ? 's' : ''}`
+  return `${diffMinutes} minuto${diffMinutes > 1 ? 's' : ''}`
+}
+
+export const getPaymentMethodIcon = (method?: string): string => {
+  if (!method) return '💳'
+  
+  const icons: Record<string, string> = {
+    pix: '🏦',
+    cartao_credito: '💳',
+    cartao_debito: '💳',
+    boleto: '📄',
+    dinheiro: '💵'
+  }
+  
+  return icons[method] || '💳'
 }
 
 export default {
   ordersAPI,
+  ordersAdminAPI,
+  parseEnderecoEntrega,
+  normalizeOrder,
   formatCurrency,
   formatDate,
+  getStatusText,
+  getNextStatus,
   getStatusBadgeVariant,
   getStatusColor,
-  getStatusText,
-  calculateOrderStats,
-  transformOrderData,
-  debugOrdersAPI
+  getStatusIcon,
+  calculateOrderAge,
+  getPaymentMethodIcon
 }

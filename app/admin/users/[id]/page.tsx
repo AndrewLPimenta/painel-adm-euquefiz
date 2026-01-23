@@ -1,12 +1,16 @@
+// app/admin/users/[id]/page.tsx
 "use client"
 
 import { useState, useEffect } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { 
   ArrowLeft, 
   User, 
@@ -22,11 +26,50 @@ import {
   Trash2,
   RefreshCw,
   ShoppingCart,
-  AlertTriangle
+  AlertTriangle,
+  Save,
+  X,
+  DollarSign,
+  PackageCheck,
+  Clock,
+  TrendingUp,
+  Hash,
+  Download,
+  FileText,
+  Printer,
+  Users,
+  Award,
+  MessageCircle,
+  Copy,
+  CheckCircle,
+  XCircle
 } from "lucide-react"
-import { Loading } from "@/app/admin/components/loading"
-import { adminClientesAPI, formatCurrency, formatDate } from "@/lib/api-clients"
-import { cartAPI, calculateCartTotal, calculateCartItems, type CartItem } from "@/lib/api-cart"
+import { Loading } from "../../components/loading"
+import { 
+  adminClientesAPI, 
+  formatCurrency, 
+  formatDate,
+  formatSexo,
+  formatWhatsApp,
+  openWhatsApp,
+  getClienteStatus,
+  type Cliente,
+  type DetalhesCliente
+} from "@/lib/api-clients"
+import { toast } from "sonner"
+
+// Funções helper para carrinho (as mesmas do componente Users)
+const getCartItemCount = (cart: { itens_count?: number } | undefined): number => {
+  return cart?.itens_count ?? 0;
+};
+
+const getCartTotal = (cart: { total?: number } | undefined): number => {
+  return cart?.total ?? 0;
+};
+
+const getCartItems = (cart: { itens?: any[] } | undefined): any[] => {
+  return cart?.itens ?? [];
+};
 
 export default function UserDetailsPage() {
   const params = useParams()
@@ -34,12 +77,12 @@ export default function UserDetailsPage() {
   const userId = params.id as string
 
   const [activeTab, setActiveTab] = useState("info")
-  const [cliente, setCliente] = useState<any>(null)
-  const [pedidos, setPedidos] = useState<any[]>([])
-  const [carrinho, setCarrinho] = useState<CartItem[]>([])
+  const [cliente, setCliente] = useState<Cliente | null>(null)
+  const [clienteDetails, setClienteDetails] = useState<DetalhesCliente | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [cartLoading, setCartLoading] = useState(false)
+  const [editMode, setEditMode] = useState(false)
+  const [formData, setFormData] = useState<Partial<Cliente>>({})
 
   useEffect(() => {
     loadUserData()
@@ -52,54 +95,29 @@ export default function UserDetailsPage() {
 
       console.log(`👤 Carregando dados do usuário ${userId}...`)
 
-      // 1. Carregar dados do cliente usando sua API existente
-      const userData = await adminClientesAPI.getById(userId)
+      // Carregar dados completos do cliente
+      const details = await adminClientesAPI.getById(userId)
       
-      console.log("📦 Dados do cliente:", userData)
+      console.log("📦 Dados do cliente carregados:", details)
       
-      if (userData.success === false) {
-        throw new Error(userData.error || "Erro ao carregar dados do usuário")
-      }
-
-      setCliente(userData.cliente || userData)
+      setCliente(details.cliente)
+      setClienteDetails(details)
       
-      // 2. Extrair pedidos da resposta
-      if (userData.pedidos?.todos) {
-        setPedidos(userData.pedidos.todos)
-      } else if (userData.pedidos && Array.isArray(userData.pedidos)) {
-        setPedidos(userData.pedidos)
-      }
-
-      // 3. Carregar carrinho em segundo plano
-      loadCarrinho()
+      // Preencher formData com os dados do cliente
+      setFormData({
+        nome: details.cliente.nome,
+        email: details.cliente.email,
+        whatsapp: details.cliente.whatsapp || '',
+        sexo: details.cliente.sexo || undefined,
+        endereco: details.cliente.endereco || '',
+      })
 
     } catch (err: any) {
       console.error("❌ Erro ao carregar dados do usuário:", err)
       setError(err.message || "Erro ao carregar dados do usuário")
+      toast.error("Não foi possível carregar os dados do cliente")
     } finally {
       setLoading(false)
-    }
-  }
-
-  const loadCarrinho = async () => {
-    try {
-      setCartLoading(true)
-      console.log(`🛒 Carregando carrinho do usuário ${userId}...`)
-      
-      const cartData = await cartAPI.getUserCart(userId)
-      
-      if (cartData.success) {
-        console.log(`✅ Carrinho carregado: ${cartData.cart.length} itens`)
-        setCarrinho(cartData.cart || [])
-      } else {
-        console.log("⚠️ Carrinho vazio ou não encontrado")
-        setCarrinho([])
-      }
-    } catch (err: any) {
-      console.warn("⚠️ Não foi possível carregar o carrinho:", err.message || err)
-      setCarrinho([])
-    } finally {
-      setCartLoading(false)
     }
   }
 
@@ -112,11 +130,11 @@ export default function UserDetailsPage() {
 
     try {
       await adminClientesAPI.delete(userId)
-      alert("Cliente excluído com sucesso!")
+      toast.success("Cliente excluído com sucesso!")
       router.push("/admin/users")
     } catch (err: any) {
       console.error("❌ Erro ao excluir cliente:", err)
-      alert(`Erro ao excluir cliente: ${err.message}`)
+      toast.error(`Erro ao excluir cliente: ${err.message}`)
     }
   }
 
@@ -126,52 +144,102 @@ export default function UserDetailsPage() {
     }
 
     try {
-      // Se você adicionou a rota no backend:
-      // await cartAPI.clearUserCart(userId)
-      
-      // Alternativa: Simular limpeza no frontend
-      setCarrinho([])
-      alert("Carrinho limpo com sucesso!")
-      
-      // Recarregar para confirmar
-      loadCarrinho()
+      await adminClientesAPI.clearCart(userId)
+      toast.success("Carrinho limpo com sucesso!")
+      // Recarregar dados
+      loadUserData()
     } catch (err: any) {
       console.error("❌ Erro ao limpar carrinho:", err)
-      alert(`Erro ao limpar carrinho: ${err.message}`)
+      toast.error(`Erro ao limpar carrinho: ${err.message}`)
     }
   }
 
-  const getStatusBadgeVariant = (status: string) => {
-    switch(status?.toLowerCase()) {
-      case 'pendente': return 'secondary'
-      case 'pago': 
-      case 'enviado':
-      case 'entregue': 
-      case 'processando': return 'success'
-      case 'cancelado': return 'destructive'
-      default: return 'outline'
+  const handleUpdateCliente = async () => {
+    try {
+      // Converter o sexo corretamente
+      const dataToSend: Partial<Cliente> = {
+        nome: formData.nome,
+        email: formData.email,
+        whatsapp: formData.whatsapp,
+        endereco: formData.endereco,
+      }
+
+      // Lidar com o campo sexo corretamente
+      const sexoValue = formData.sexo as string;
+      if (sexoValue === 'masculino' || sexoValue === 'feminino' || sexoValue === 'outro') {
+        dataToSend.sexo = sexoValue;
+      } else if (sexoValue === '') {
+        dataToSend.sexo = null;
+      }
+
+      await adminClientesAPI.update(userId, dataToSend)
+      setCliente(prev => prev ? { ...prev, ...dataToSend } : null)
+      setEditMode(false)
+      toast.success("Dados do cliente atualizados com sucesso!")
+      loadUserData() // Recarregar para pegar dados atualizados
+    } catch (err: any) {
+      console.error("❌ Erro ao atualizar cliente:", err)
+      toast.error(`Erro ao atualizar cliente: ${err.message}`)
     }
   }
 
-  const formatSexo = (sexo?: string) => {
-    if (!sexo) return 'Não informado'
-    switch (sexo.toUpperCase()) {
-      case 'M': return 'Masculino'
-      case 'F': return 'Feminino'
-      case 'O': return 'Outro'
-      default: return sexo
-    }
+  const handleFormChange = (field: keyof Cliente, value: any) => {
+    setFormData({
+      ...formData,
+      [field]: value
+    })
   }
+
+  const getStatusBadge = (status: string): { variant: "default" | "destructive" | "outline" | "secondary" | "success" | "warning"; label: string } => {
+    const statusMap: Record<string, { variant: "default" | "destructive" | "outline" | "secondary" | "success" | "warning"; label: string }> = {
+      'pendente': { variant: 'outline', label: 'Pendente' },
+      'processando': { variant: 'secondary', label: 'Processando' },
+      'enviado': { variant: 'default', label: 'Enviado' },
+      'entregue': { variant: 'success', label: 'Entregue' },
+      'cancelado': { variant: 'destructive', label: 'Cancelado' },
+    };
+
+    return statusMap[status] || { variant: 'outline', label: status };
+  }
+
+  const handleCopyWhatsApp = (whatsapp: string) => {
+    navigator.clipboard.writeText(whatsapp);
+    toast.success("WhatsApp copiado para a área de transferência");
+  };
+
+  // Calcular estatísticas do carrinho
+  const cartItems = clienteDetails?.cliente.carrinho?.itens || []
+  const cartTotal = getCartTotal(clienteDetails?.cliente.carrinho)
+  const cartItemsCount = getCartItemCount(clienteDetails?.cliente.carrinho)
+
+  // Estatísticas de pedidos
+  const pedidos = clienteDetails?.pedidos.todos || []
+  const pedidosConcluidos = pedidos.filter(p => 
+    ['enviado', 'entregue', 'processando'].includes(p.status?.toLowerCase())
+  )
+  const pedidosPendentes = pedidos.filter(p => 
+    p.status?.toLowerCase() === 'pendente'
+  )
+  const pedidosCancelados = pedidos.filter(p => 
+    p.status?.toLowerCase() === 'cancelado'
+  )
+  const totalGasto = clienteDetails?.estatisticas.total_gasto || 0
+  const ticketMedio = pedidosConcluidos.length > 0 
+    ? totalGasto / pedidosConcluidos.length 
+    : 0
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
-        <Loading />
+      <div className="flex items-center justify-center min-h-[600px]">
+        <div className="text-center">
+          <Loading />
+          <p className="mt-4 text-muted-foreground">Carregando detalhes do cliente...</p>
+        </div>
       </div>
     )
   }
 
-  if (error || !cliente) {
+  if (error || !cliente || !clienteDetails) {
     return (
       <div className="container mx-auto p-6">
         <Button variant="ghost" onClick={() => router.push('/admin/users')} className="mb-4">
@@ -193,8 +261,7 @@ export default function UserDetailsPage() {
     )
   }
 
-  const cartTotal = calculateCartTotal(carrinho)
-  const cartItemsCount = calculateCartItems(carrinho)
+  const clienteStatus = getClienteStatus(cliente)
 
   return (
     <div className="container mx-auto p-6 space-y-6">
@@ -206,22 +273,173 @@ export default function UserDetailsPage() {
           </Button>
           <div>
             <h1 className="text-3xl font-bold">{cliente.nome}</h1>
-            <p className="text-muted-foreground">
-              ID: {userId.slice(0, 8)}... • {cliente.email}
-            </p>
+            <div className="flex items-center gap-3 mt-1">
+              <p className="text-muted-foreground">
+                ID: {userId.slice(0, 8)}... • {cliente.email}
+              </p>
+              <Badge variant={clienteStatus.cor} className="gap-1">
+                <span className="mr-1">{clienteStatus.icon}</span>
+                {clienteStatus.texto}
+              </Badge>
+            </div>
           </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={loadUserData} disabled={loading}>
-            <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-            Atualizar
-          </Button>
+          {editMode ? (
+            <>
+              <Button variant="outline" onClick={() => {
+                setEditMode(false)
+                setFormData({
+                  nome: cliente.nome,
+                  email: cliente.email,
+                  whatsapp: cliente.whatsapp || '',
+                  sexo: cliente.sexo || undefined,
+                  endereco: cliente.endereco || '',
+                })
+              }}>
+                <X className="h-4 w-4 mr-2" />
+                Cancelar
+              </Button>
+              <Button onClick={handleUpdateCliente}>
+                <Save className="h-4 w-4 mr-2" />
+                Salvar
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => setEditMode(true)}>
+                <Edit className="h-4 w-4 mr-2" />
+                Editar
+              </Button>
+              <Button variant="outline" onClick={loadUserData} disabled={loading}>
+                <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+                Atualizar
+              </Button>
+            </>
+          )}
         </div>
+      </div>
+
+      {/* Dashboard de Estatísticas */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Cartão 1: Cliente */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Cliente</p>
+                <p className="text-2xl font-bold">{cliente.nome}</p>
+              </div>
+              <div className="p-2 bg-primary/10 rounded-lg">
+                <User className="h-5 w-5 text-primary" />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Cadastro:</span>
+                <span className="font-medium">{formatDate(cliente.created_at)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Status:</span>
+                <Badge variant={clienteStatus.cor}>
+                  {clienteStatus.texto}
+                </Badge>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Cartão 2: Compras */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Compras</p>
+                <p className="text-2xl font-bold">{pedidos.length}</p>
+              </div>
+              <div className="p-2 bg-green-500/10 rounded-lg">
+                <TrendingUp className="h-5 w-5 text-green-500" />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Concluídos:</span>
+                <span className="font-medium text-green-600">{pedidosConcluidos.length}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Ticket médio:</span>
+                <span className="font-medium">{formatCurrency(ticketMedio)}</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Cartão 3: Valor Gasto */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Valor Gasto</p>
+                <p className="text-2xl font-bold">{formatCurrency(totalGasto)}</p>
+              </div>
+              <div className="p-2 bg-purple-500/10 rounded-lg">
+                <DollarSign className="h-5 w-5 text-purple-500" />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Pendente:</span>
+                <span className="font-medium text-amber-600">
+                  {formatCurrency(clienteDetails.estatisticas.valor_pendente)}
+                </span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Cancelado:</span>
+                <span className="font-medium text-destructive">
+                  {formatCurrency(pedidosCancelados.reduce((sum, p) => sum + (p.total || 0), 0))}
+                </span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Cartão 4: Carrinho */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Carrinho</p>
+                <p className="text-2xl font-bold">{cartItemsCount}</p>
+              </div>
+              <div className="p-2 bg-amber-500/10 rounded-lg">
+                <ShoppingCart className="h-5 w-5 text-amber-500" />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Valor total:</span>
+                <span className="font-medium">{formatCurrency(cartTotal)}</span>
+              </div>
+              <div className="flex justify-between">
+                <Button 
+                  variant="destructive" 
+                  size="sm" 
+                  onClick={handleClearCart}
+                  disabled={cartItemsCount === 0}
+                  className="mt-2"
+                >
+                  <Trash2 className="h-3 w-3 mr-1" />
+                  Limpar Carrinho
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid grid-cols-3 w-full max-w-md">
+        <TabsList className="grid grid-cols-4 w-full max-w-2xl">
           <TabsTrigger value="info" className="flex items-center gap-2">
             <User className="h-4 w-4" />
             Informações
@@ -234,152 +452,218 @@ export default function UserDetailsPage() {
             <Package className="h-4 w-4" />
             Pedidos ({pedidos.length})
           </TabsTrigger>
+          <TabsTrigger value="actions" className="flex items-center gap-2">
+            <PackageCheck className="h-4 w-4" />
+            Ações
+          </TabsTrigger>
         </TabsList>
 
         {/* TAB 1: Informações */}
         <TabsContent value="info" className="space-y-6">
           <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="h-20 w-20 rounded-full bg-primary/10 flex items-center justify-center">
-                  <User className="h-10 w-10 text-primary" />
+            <CardHeader>
+              <CardTitle>Informações do Cliente</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Coluna 1: Dados Pessoais */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-semibold flex items-center gap-2">
+                    <User className="h-5 w-5" />
+                    Dados Pessoais
+                  </h3>
+                  
+                  {editMode ? (
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="nome">Nome completo</Label>
+                        <Input
+                          id="nome"
+                          value={formData.nome || ''}
+                          onChange={(e) => handleFormChange('nome', e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="email">E-mail</Label>
+                        <Input
+                          id="email"
+                          type="email"
+                          value={formData.email || ''}
+                          onChange={(e) => handleFormChange('email', e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="whatsapp">WhatsApp</Label>
+                        <Input
+                          id="whatsapp"
+                          value={formData.whatsapp || ''}
+                          onChange={(e) => handleFormChange('whatsapp', e.target.value)}
+                          placeholder="(11) 99999-9999"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="sexo">Sexo</Label>
+                        <select
+                          id="sexo"
+                          className="w-full p-2 border rounded-md bg-background"
+                          value={formData.sexo || ''}
+                          onChange={(e) => handleFormChange('sexo', e.target.value)}
+                        >
+                          <option value="">Selecione</option>
+                          <option value="masculino">Masculino</option>
+                          <option value="feminino">Feminino</option>
+                          <option value="outro">Outro</option>
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div>
+                        <p className="text-sm text-muted-foreground">Nome</p>
+                        <p className="font-medium">{cliente.nome}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground">E-mail</p>
+                        <p className="font-medium flex items-center gap-2">
+                          <Mail className="h-4 w-4" />
+                          {cliente.email}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground">WhatsApp</p>
+                        <p className="font-medium flex items-center gap-2">
+                          <Phone className="h-4 w-4" />
+                          {cliente.whatsapp ? formatWhatsApp(cliente.whatsapp) : "Não informado"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground">Sexo</p>
+                        <Badge variant="outline">{formatSexo(cliente.sexo)}</Badge>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <h2 className="text-2xl font-bold">{cliente.nome}</h2>
-                  <p className="text-muted-foreground">
-                    Cadastrado em {formatDate(cliente.created_at)}
-                  </p>
+
+                {/* Coluna 2: Endereço e Data */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-semibold flex items-center gap-2">
+                    <MapPin className="h-5 w-5" />
+                    Endereço e Data
+                  </h3>
+                  
+                  {editMode ? (
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="endereco">Endereço completo</Label>
+                        <Textarea
+                          id="endereco"
+                          value={formData.endereco || ''}
+                          onChange={(e) => handleFormChange('endereco', e.target.value)}
+                          placeholder="Rua, número, bairro, cidade - Estado"
+                          rows={3}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Data de Cadastro</Label>
+                        <p className="text-sm text-muted-foreground">{formatDate(cliente.created_at, true)}</p>
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Última Atualização</Label>
+                        <p className="text-sm text-muted-foreground">{formatDate(cliente.updated_at, true)}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div>
+                        <p className="text-sm text-muted-foreground">Endereço</p>
+                        <p className="font-medium flex items-center gap-2">
+                          <MapPin className="h-4 w-4" />
+                          {cliente.endereco || "Não informado"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground">Data de Cadastro</p>
+                        <p className="font-medium flex items-center gap-2">
+                          <Calendar className="h-4 w-4" />
+                          {formatDate(cliente.created_at, true)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground">Última Atualização</p>
+                        <p className="font-medium flex items-center gap-2">
+                          <Clock className="h-4 w-4" />
+                          {formatDate(cliente.updated_at, true)}
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
               <Separator className="my-6" />
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                    <Mail className="h-4 w-4" />
-                    Contato
-                  </h3>
-                  <div className="space-y-3">
-                    <div>
-                      <p className="text-sm text-muted-foreground">Email</p>
-                      <p className="font-medium">{cliente.email}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground">WhatsApp</p>
-                      <p className="font-medium">{cliente.whatsapp || "Não informado"}</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                    <User className="h-4 w-4" />
-                    Dados Pessoais
-                  </h3>
-                  <div className="space-y-3">
-                    <div>
-                      <p className="text-sm text-muted-foreground">Sexo</p>
-                      <Badge variant="outline">{formatSexo(cliente.sexo)}</Badge>
-                    </div>
-                    {cliente.endereco && (
-                      <div>
-                        <p className="text-sm text-muted-foreground">Endereço</p>
-                        <p className="font-medium">{cliente.endereco}</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
               {/* Estatísticas */}
-              {cliente.estatisticas && (
-                <>
-                  <Separator className="my-6" />
-                  <h3 className="text-lg font-semibold mb-4">Estatísticas de Compras</h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="text-center p-4 border rounded-lg">
-                      <div className="text-2xl font-bold">{cliente.estatisticas.total_pedidos || 0}</div>
+              <div>
+                <h3 className="text-lg font-semibold mb-4">Estatísticas de Compras</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <Card>
+                    <CardContent className="pt-6 text-center">
+                      <div className="text-2xl font-bold text-blue-600">{clienteDetails.estatisticas.total_pedidos}</div>
                       <p className="text-sm text-muted-foreground">Total Pedidos</p>
-                    </div>
-                    <div className="text-center p-4 border rounded-lg">
-                      <div className="text-2xl font-bold text-green-600">
-                        {cliente.estatisticas.pedidos_concluidos || 0}
-                      </div>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="pt-6 text-center">
+                      <div className="text-2xl font-bold text-green-600">{clienteDetails.estatisticas.pedidos_concluidos}</div>
                       <p className="text-sm text-muted-foreground">Concluídos</p>
-                    </div>
-                    <div className="text-center p-4 border rounded-lg">
-                      <div className="text-2xl font-bold text-amber-600">
-                        {cliente.estatisticas.pedidos_pendentes || 0}
-                      </div>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="pt-6 text-center">
+                      <div className="text-2xl font-bold text-amber-600">{clienteDetails.estatisticas.pedidos_pendentes}</div>
                       <p className="text-sm text-muted-foreground">Pendentes</p>
-                    </div>
-                    <div className="text-center p-4 border rounded-lg">
-                      <div className="text-2xl font-bold">
-                        {formatCurrency(cliente.estatisticas.total_gasto || 0)}
-                      </div>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="pt-6 text-center">
+                      <div className="text-2xl font-bold text-purple-600">{formatCurrency(totalGasto)}</div>
                       <p className="text-sm text-muted-foreground">Total Gasto</p>
-                    </div>
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Ações */}
-          <Card>
-            <CardContent className="pt-6">
-              <h3 className="text-lg font-semibold mb-4">Ações Administrativas</h3>
-              <div className="flex flex-col sm:flex-row gap-3">
-                <Button variant="outline" className="flex-1 justify-start" disabled>
-                  <Edit className="h-4 w-4 mr-2" />
-                  Editar Cliente
-                </Button>
-                <Button variant="destructive" className="flex-1 justify-start" onClick={handleDeleteUser}>
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Excluir Cliente
-                </Button>
+                    </CardContent>
+                  </Card>
+                </div>
               </div>
             </CardContent>
           </Card>
         </TabsContent>
-
         {/* TAB 2: Carrinho */}
         <TabsContent value="cart" className="space-y-6">
           <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h2 className="text-xl font-semibold flex items-center gap-2">
-                    <ShoppingCart className="h-5 w-5" />
-                    Carrinho do Cliente
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    Itens atualmente no carrinho de compras
-                  </p>
-                </div>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2">
+                  <ShoppingCart className="h-5 w-5" />
+                  Carrinho do Cliente
+                </CardTitle>
                 <div className="flex items-center gap-2">
-                  <Badge variant={carrinho.length > 0 ? "default" : "secondary"}>
+                  <Badge variant={cartItemsCount > 0 ? "default" : "secondary"}>
                     {cartItemsCount} {cartItemsCount === 1 ? 'item' : 'itens'}
                   </Badge>
                   <Button 
                     variant="destructive" 
                     size="sm" 
                     onClick={handleClearCart}
-                    disabled={carrinho.length === 0 || cartLoading}
+                    disabled={cartItemsCount === 0}
                   >
                     <Trash2 className="h-4 w-4 mr-1" />
-                    Limpar
+                    Limpar Carrinho
                   </Button>
                 </div>
               </div>
-
-              {cartLoading ? (
-                <div className="text-center py-12">
-                  <RefreshCw className="h-8 w-8 animate-spin mx-auto mb-4 text-muted-foreground" />
-                  <p className="text-muted-foreground">Carregando carrinho...</p>
-                </div>
-              ) : carrinho.length === 0 ? (
+            </CardHeader>
+            <CardContent>
+              {cartItemsCount === 0 ? (
                 <div className="text-center py-12 text-muted-foreground">
                   <ShoppingBag className="h-12 w-12 mx-auto mb-4 opacity-50" />
                   <p className="text-lg font-medium mb-2">Carrinho vazio</p>
@@ -388,37 +672,49 @@ export default function UserDetailsPage() {
               ) : (
                 <>
                   <div className="space-y-4">
-                    {carrinho.map((item) => (
-                      <div key={item.id} className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50">
-                        <div className="flex items-center gap-4">
-                          <div className="h-14 w-14 bg-muted rounded flex items-center justify-center">
-                            <Package className="h-6 w-6 text-muted-foreground" />
-                          </div>
-                          <div className="flex-1">
-                            <p className="font-medium">{item.produtos?.nome || "Produto não encontrado"}</p>
-                            <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                              <span>ID: {item.produto_id?.slice(0, 8)}...</span>
-                              <span>•</span>
-                              <span>Adicionado em {formatDate(item.created_at)}</span>
+                    {cartItems.map((item: any) => (
+                      <Card key={item.id}>
+                        <CardContent className="pt-6">
+                          <div className="flex items-start gap-4">
+                            {item.produto?.produto_midias?.[0]?.url ? (
+                              <img
+                                src={item.produto.produto_midias[0].url}
+                                alt={item.produto.nome}
+                                className="h-16 w-16 object-cover rounded"
+                              />
+                            ) : (
+                              <div className="h-16 w-16 bg-muted rounded flex items-center justify-center">
+                                <Package className="h-8 w-8 text-muted-foreground" />
+                              </div>
+                            )}
+                            <div className="flex-1">
+                              <div className="flex justify-between">
+                                <div>
+                                  <h4 className="font-medium">{item.produto?.nome || "Produto não encontrado"}</h4>
+                                  <p className="text-sm text-muted-foreground">
+                                    {formatCurrency(item.produto?.preco || 0)} × {item.quantidade}
+                                  </p>
+                                </div>
+                                <div className="text-right">
+                                  <div className="font-bold">
+                                    {formatCurrency((item.produto?.preco || 0) * item.quantidade)}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground">
+                                    ID: {item.id.slice(0, 8)}...
+                                  </div>
+                                </div>
+                              </div>
+                              {item.tamanho_id && (
+                                <div className="mt-2">
+                                  <Badge variant="outline">
+                                    Tamanho: {item.tamanho?.nome}
+                                  </Badge>
+                                </div>
+                              )}
                             </div>
                           </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="flex items-center gap-4">
-                            <Badge variant="outline" className="min-w-[60px] text-center">
-                              {item.quantidade}x
-                            </Badge>
-                            <div>
-                              <p className="font-medium">
-                                {formatCurrency((item.produtos?.preco || 0) * (item.quantidade || 1))}
-                              </p>
-                              <p className="text-sm text-muted-foreground">
-                                {formatCurrency(item.produtos?.preco || 0)} unid.
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
+                        </CardContent>
+                      </Card>
                     ))}
                   </div>
 
@@ -429,9 +725,20 @@ export default function UserDetailsPage() {
                       <p className="text-sm text-muted-foreground">Total do Carrinho</p>
                       <p className="text-2xl font-bold">{formatCurrency(cartTotal)}</p>
                     </div>
-                    <Button variant="outline" disabled>
-                      Ver Produtos
-                    </Button>
+                    <div className="space-x-2">
+                      <Button variant="outline">
+                        Ver Produtos
+                      </Button>
+                      {cliente.whatsapp && (
+                        <Button onClick={() => openWhatsApp(
+                          cliente.whatsapp!,
+                          `Olá ${cliente.nome}! Vi que você tem itens no carrinho. Posso ajudar com algo?`
+                        )}>
+                          <MessageCircle className="h-4 w-4 mr-2" />
+                          Enviar WhatsApp
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </>
               )}
@@ -442,22 +749,18 @@ export default function UserDetailsPage() {
         {/* TAB 3: Pedidos */}
         <TabsContent value="orders" className="space-y-6">
           <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h2 className="text-xl font-semibold flex items-center gap-2">
-                    <Package className="h-5 w-5" />
-                    Histórico de Pedidos
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    Todos os pedidos realizados por este cliente
-                  </p>
-                </div>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2">
+                  <Package className="h-5 w-5" />
+                  Histórico de Pedidos
+                </CardTitle>
                 <Badge variant={pedidos.length > 0 ? "default" : "secondary"}>
                   {pedidos.length} {pedidos.length === 1 ? 'pedido' : 'pedidos'}
                 </Badge>
               </div>
-
+            </CardHeader>
+            <CardContent>
               {pedidos.length === 0 ? (
                 <div className="text-center py-12 text-muted-foreground">
                   <Package className="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -466,59 +769,200 @@ export default function UserDetailsPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {pedidos.map((pedido) => (
-                    <div key={pedido.id} className="p-4 border rounded-lg hover:bg-muted/50">
-                      <div className="flex justify-between items-start mb-3">
-                        <div>
-                          <div className="flex items-center gap-2 mb-1">
-                            <p className="font-medium">Pedido #{pedido.id?.slice(0, 8)}</p>
-                            <Badge variant={getStatusBadgeVariant(pedido.status)}>
-                              {pedido.status}
-                            </Badge>
-                          </div>
-                          <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                            <span className="flex items-center gap-1">
-                              <Calendar className="h-3 w-3" />
-                              {formatDate(pedido.created_at)}
-                            </span>
-                            {pedido.metodo_pagamento && (
-                              <>
-                                <span>•</span>
+                  {pedidos.map((pedido) => {
+                    const statusBadge = getStatusBadge(pedido.status);
+                    return (
+                      <Card key={pedido.id} className="hover:shadow-md transition-shadow">
+                        <CardContent className="pt-6">
+                          <div className="flex justify-between items-start mb-4">
+                            <div>
+                              <div className="flex items-center gap-2 mb-2">
+                                <p className="font-medium">Pedido #{pedido.id?.slice(0, 8)}</p>
+                                <Badge variant={statusBadge.variant}>
+                                  {statusBadge.label}
+                                </Badge>
+                              </div>
+                              <div className="flex items-center gap-4 text-sm text-muted-foreground">
                                 <span className="flex items-center gap-1">
-                                  <CreditCard className="h-3 w-3" />
-                                  {pedido.metodo_pagamento}
+                                  <Calendar className="h-3 w-3" />
+                                  {formatDate(pedido.created_at, true)}
                                 </span>
-                              </>
-                            )}
+                                {pedido.metodo_pagamento && (
+                                  <>
+                                    <span>•</span>
+                                    <span className="flex items-center gap-1">
+                                      <CreditCard className="h-3 w-3" />
+                                      {pedido.metodo_pagamento}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-lg font-bold">{formatCurrency(pedido.total || 0)}</p>
+                              <p className="text-sm text-muted-foreground">
+                                Subtotal: {formatCurrency(pedido.subtotal || 0)}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-lg font-bold">{formatCurrency(pedido.total || 0)}</p>
-                        </div>
-                      </div>
 
-                      {pedido.endereco_entrega && (
-                        <div className="text-sm text-muted-foreground mb-3">
-                          <span className="flex items-center gap-1">
-                            <Truck className="h-3 w-3" />
-                            {pedido.endereco_entrega}
-                          </span>
-                        </div>
-                      )}
+                          {pedido.endereco_entrega && (
+                            <div className="text-sm text-muted-foreground mb-3">
+                              <span className="flex items-center gap-1">
+                                <Truck className="h-3 w-3" />
+                                {pedido.endereco_entrega}
+                              </span>
+                            </div>
+                          )}
 
-                      <div className="flex justify-between text-sm">
-                        <div>
-                          <p className="text-muted-foreground">Subtotal: {formatCurrency(pedido.subtotal || 0)}</p>
-                          <p className="text-muted-foreground">Frete: {formatCurrency(pedido.frete || 0)}</p>
-                        </div>
-                        <Button variant="ghost" size="sm">
-                          Ver detalhes
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+                          <div className="flex justify-between text-sm">
+                            <div className="space-y-1">
+                              <p className="text-muted-foreground">Frete: {formatCurrency(pedido.frete || 0)}</p>
+                              {pedido.observacoes && (
+                                <p className="text-muted-foreground">Obs: {pedido.observacoes}</p>
+                              )}
+                            </div>
+                            <Button variant="ghost" size="sm">
+                              Ver detalhes
+                            </Button>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )
+                  })}
                 </div>
               )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* TAB 4: Ações Admin */}
+        <TabsContent value="actions" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Ações Administrativas</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-lg font-semibold mb-2">Gerenciar Cliente</h3>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    Ações administrativas avançadas para gerenciamento do cliente.
+                  </p>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Card className="border-red-200 bg-red-50">
+                      <CardContent className="pt-6">
+                        <div className="flex items-center justify-between mb-4">
+                          <div>
+                            <h4 className="font-semibold text-red-700">Excluir Cliente</h4>
+                            <p className="text-sm text-red-600">
+                              Remove permanentemente o cliente e todos os dados relacionados
+                            </p>
+                          </div>
+                          <Trash2 className="h-5 w-5 text-red-600" />
+                        </div>
+                        <Button 
+                          variant="destructive" 
+                          className="w-full"
+                          onClick={handleDeleteUser}
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Excluir Cliente Permanentemente
+                        </Button>
+                      </CardContent>
+                    </Card>
+
+                    <Card className="border-amber-200 bg-amber-50">
+                      <CardContent className="pt-6">
+                        <div className="flex items-center justify-between mb-4">
+                          <div>
+                            <h4 className="font-semibold text-amber-700">Limpar Carrinho</h4>
+                            <p className="text-sm text-amber-600">
+                              Remove todos os itens do carrinho do cliente
+                            </p>
+                          </div>
+                          <ShoppingCart className="h-5 w-5 text-amber-600" />
+                        </div>
+                        <Button 
+                          variant="outline" 
+                          className="w-full border-amber-300 text-amber-700 hover:bg-amber-100"
+                          onClick={handleClearCart}
+                          disabled={cartItemsCount === 0}
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Limpar Carrinho do Cliente
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div>
+                  <h3 className="text-lg font-semibold mb-2">Exportar Dados</h3>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    Exporte os dados do cliente em diferentes formatos.
+                  </p>
+                  
+                  <div className="flex gap-2">
+                    <Button variant="outline" className="flex-1">
+                      <Download className="h-4 w-4 mr-2" />
+                      Exportar CSV
+                    </Button>
+                    <Button variant="outline" className="flex-1">
+                      <FileText className="h-4 w-4 mr-2" />
+                      Exportar PDF
+                    </Button>
+                    <Button variant="outline" className="flex-1">
+                      <Printer className="h-4 w-4 mr-2" />
+                      Imprimir Relatório
+                    </Button>
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div>
+                  <h3 className="text-lg font-semibold mb-2">Notificações</h3>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-medium">Enviar E-mail de Promoção</p>
+                        <p className="text-sm text-muted-foreground">
+                          Envia um e-mail personalizado com ofertas
+                        </p>
+                      </div>
+                      <Button size="sm">
+                        Enviar
+                      </Button>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-medium">Notificação WhatsApp</p>
+                        <p className="text-sm text-muted-foreground">
+                          Envia uma mensagem via WhatsApp
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        {cliente.whatsapp && (
+                          <>
+                            <Button size="sm" onClick={() => openWhatsApp(cliente.whatsapp)}>
+                              <MessageCircle className="h-4 w-4 mr-1" />
+                              Enviar
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => handleCopyWhatsApp(cliente.whatsapp)}>
+                              <Copy className="h-4 w-4 mr-1" />
+                              Copiar
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>

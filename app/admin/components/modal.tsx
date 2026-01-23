@@ -46,7 +46,7 @@ export function Modal({ isOpen, onClose, title, onSave, initialData, fields }: M
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+      <div className="fixed inset-0 bg-background/50" onClick={onClose} />
       <div className="relative z-50 w-full max-w-md rounded-lg border bg-card p-6 shadow-lg">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-bold">{title}</h2>

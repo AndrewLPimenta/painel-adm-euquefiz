@@ -131,7 +131,7 @@ export function Analytics() {
     }
   }
 
-  if (loading) return <Loading />
+  if (loading) return<Loading message="Carregando analytics..." />
   
   if (error) {
     return (
