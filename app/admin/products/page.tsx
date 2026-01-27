@@ -1,5 +1,5 @@
 
-import { Products}  from "../components/products";
+import  Products  from "../components/products";
 import { Categories } from "../components/categories";
 import { Subcategories } from "../components/subcategories";
 export default function ProductsPage() {

@@ -1,5 +1,5 @@
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://192.168.1.102:3001/api"
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://192.168.1.107:3001/api"
 
 function getToken() {
   if (typeof window === "undefined") return null

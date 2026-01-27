@@ -1,5 +1,5 @@
 // lib/api-coupons.ts - API ESPECÍFICA PARA CUPONS (CORRIGIDA)
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://192.168.1.102:3001/api"
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://192.168.1.107:3001/api"
 
 /* =======================
    TOKEN HELPER
